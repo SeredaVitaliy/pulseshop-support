@@ -15,6 +15,23 @@
 
 ---
 
+## 📸 Демонстрация интерфейса
+
+<div align="center">
+  <img src="docs/screenshots/demo.gif" alt="PulseShop Demo — Витрина, AI-чат и пульт оператора" width="100%" />
+</div>
+
+<details>
+<summary>Посмотреть отдельные скриншоты (Витрина · AI-чат · Пульт оператора)</summary>
+
+| Витрина магазина | Виджет AI-поддержки | Пульт оператора (Realtime) |
+| :---: | :---: | :---: |
+| ![Витрина](docs/screenshots/storefront.png) | ![AI-чат](docs/screenshots/ai-chat.png) | ![Пульт оператора](docs/screenshots/support-desk.png) |
+
+</details>
+
+---
+
 ## ✨ В чём фишка проекта
 
 Вместо обычного учебного магазина упор сделан на **производственный контур клиентской поддержки**:

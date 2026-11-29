@@ -6,7 +6,9 @@ import { ShopPage } from '../pages/shop/ui/ShopPage';
 import { SupportDeskPage } from '../pages/support-desk/ui/SupportDeskPage';
 
 export function App() {
-  const [tab, setTab] = useState<'shop' | 'support'>('shop');
+  const initialTab =
+    new URLSearchParams(window.location.search).get('tab') === 'support' ? 'support' : 'shop';
+  const [tab, setTab] = useState<'shop' | 'support'>(initialTab);
   const [waitingCount, setWaitingCount] = useState(1);
 
   return (

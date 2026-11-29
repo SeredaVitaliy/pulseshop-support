@@ -42,7 +42,8 @@ const STATUS_META: Record<SupportTicket['status'], { label: string; color: strin
 };
 
 export function ChatWidget({ onAddToCart, onOrderChanged }: ChatWidgetProps) {
-  const [open, setOpen] = useState(false);
+  const initialOpen = new URLSearchParams(window.location.search).get('chat') === 'open';
+  const [open, setOpen] = useState(initialOpen);
   const [ticket, setTicket] = useState<SupportTicket | null>(null);
   const [input, setInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);
