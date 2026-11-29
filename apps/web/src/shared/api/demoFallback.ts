@@ -258,49 +258,114 @@ export const demoStore = {
           emitLocal('ticket_updated', { ...ticket });
 
           if (ticket.status === 'BOT') {
-            const lower = rawText.toLowerCase();
-            const orderMatch = rawText.match(/(?:^|[\s#])(\d{4})(?!\d)/);
-            let replyText =
-              'Я могу проверить статус заказа (например, #1001), подобрать товары по бюджету или переключить вас на оператора.';
-            let productCards: Product[] | undefined;
+            emitLocal('typing', { ticketId, sender: 'BOT', isTyping: true });
 
-            if (lower.includes('оператор') || lower.includes('человек')) {
-              ticket.status = 'WAITING_OPERATOR';
-              ticket.summary = `Клиент запросил оператора: «${rawText}»`;
-              replyText = 'Передаю диалог живому оператору — откройте вкладку «Пульт оператора» в шапке, чтобы ответить в реальном времени!';
-            } else if (lower.includes('отмен') && orderMatch) {
+            const runAiReply = async () => {
+              let replyText = '';
+              let productCards: Product[] | undefined;
+
               try {
-                const { order } = demoStore.cancelOrder(orderMatch[1]);
-                replyText = `Готово! Заказ #${order.number} отменён.`;
-              } catch (e) {
-                replyText = `${(e as Error).message} Могу позвать оператора.`;
-              }
-            } else if (orderMatch) {
-              const ord = ORDERS.find((o) => o.number === orderMatch[1]);
-              replyText = ord
-                ? `Заказ #${ord.number} (${ord.total.toLocaleString('ru-RU')} ₽): статус — ${ord.status}${ord.trackingCode ? `, трек ${ord.trackingCode}` : ''}.`
-                : `Заказ #${orderMatch[1]} не найден.`;
-            } else if (lower.includes('посовет') || lower.includes('наушник') || lower.includes('до ')) {
-              const priceMatch = rawText.match(/до\s*(\d[\d\s]{2,7})/i);
-              const maxPrice = priceMatch ? Number(priceMatch[1].replace(/\s+/g, '')) : 999999;
-              productCards = PRODUCTS.filter((p) => p.stock > 0 && p.price <= maxPrice).slice(0, 3);
-              replyText = productCards.length
-                ? 'Подобрал для вас товары в наличии — можно добавить в корзину прямо из чата:'
-                : 'По такому бюджету ничего не нашлось.';
-            }
+                const resp = await fetch('/api/ai-chat', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    message: rawText,
+                    history: ticket.messages.slice(-8),
+                    products: PRODUCTS.map((p) => ({
+                      id: p.id,
+                      name: p.name,
+                      category: p.category,
+                      price: p.price,
+                      stock: p.stock,
+                      description: p.description,
+                      specs: p.specs,
+                    })),
+                    orders: ORDERS.filter((o) => o.customerId === DEMO_CUSTOMER.id),
+                  }),
+                });
+                if (!resp.ok) throw new Error('Gateway unavailable');
+                const data = (await resp.json()) as {
+                  reply: string;
+                  recommendedProductIds?: string[];
+                  cancelOrderNumber?: string | null;
+                  escalateToOperator?: boolean;
+                  summary?: string | null;
+                };
 
-            const botMsg: ChatMessage = {
-              id: nextId('msg'),
-              ticketId,
-              sender: 'BOT',
-              text: replyText,
-              createdAt: new Date().toISOString(),
-              ...(productCards?.length ? { productCards } : {}),
+                replyText = data.reply;
+                if (data.recommendedProductIds?.length) {
+                  productCards = PRODUCTS.filter(
+                    (p) => data.recommendedProductIds!.includes(p.id) && p.stock > 0,
+                  ).slice(0, 3);
+                }
+                if (data.cancelOrderNumber) {
+                  try {
+                    demoStore.cancelOrder(data.cancelOrderNumber);
+                  } catch {
+                    // keep AI explanation
+                  }
+                }
+                if (data.escalateToOperator) {
+                  ticket.status = 'WAITING_OPERATOR';
+                  ticket.summary = data.summary || `Клиент запросил оператора: «${rawText}»`;
+                }
+              } catch {
+                const lower = rawText.toLowerCase();
+                const orderMatch = rawText.match(/(?:^|[\s#])(\d{4})(?!\d)/);
+                replyText =
+                  'Я могу проверить статус заказа (например, #1001), подобрать товары по бюджету или переключить вас на оператора.';
+
+                if (lower.includes('оператор') || lower.includes('человек')) {
+                  ticket.status = 'WAITING_OPERATOR';
+                  ticket.summary = `Клиент запросил оператора: «${rawText}»`;
+                  replyText =
+                    'Передаю диалог живому оператору — откройте вкладку «Пульт оператора» в шапке, чтобы ответить в реальном времени!';
+                } else if (lower.includes('отмен') && orderMatch) {
+                  try {
+                    const { order } = demoStore.cancelOrder(orderMatch[1]);
+                    replyText = `Готово! Заказ #${order.number} отменён.`;
+                  } catch (e) {
+                    replyText = `${(e as Error).message} Могу позвать оператора.`;
+                  }
+                } else if (orderMatch) {
+                  const ord = ORDERS.find((o) => o.number === orderMatch[1]);
+                  replyText = ord
+                    ? `Заказ #${ord.number} (${ord.total.toLocaleString('ru-RU')} ₽): статус — ${ord.status}${ord.trackingCode ? `, трек ${ord.trackingCode}` : ''}.`
+                    : `Заказ #${orderMatch[1]} не найден.`;
+                } else if (
+                  lower.includes('посовет') ||
+                  lower.includes('наушник') ||
+                  lower.includes('популярн') ||
+                  lower.includes('позиц') ||
+                  lower.includes('что есть') ||
+                  lower.includes('каталог') ||
+                  lower.includes('до ')
+                ) {
+                  const priceMatch = rawText.match(/до\s*(\d[\d\s]{2,7})/i);
+                  const maxPrice = priceMatch ? Number(priceMatch[1].replace(/\s+/g, '')) : 999999;
+                  productCards = PRODUCTS.filter((p) => p.stock > 0 && p.price <= maxPrice).slice(0, 3);
+                  replyText = productCards.length
+                    ? 'Подобрал для вас популярные товары в наличии — можно добавить в корзину прямо из чата:'
+                    : 'По такому бюджету ничего не нашлось.';
+                }
+              }
+
+              emitLocal('typing', { ticketId, sender: 'BOT', isTyping: false });
+              const botMsg: ChatMessage = {
+                id: nextId('msg'),
+                ticketId,
+                sender: 'BOT',
+                text: replyText,
+                createdAt: new Date().toISOString(),
+                ...(productCards?.length ? { productCards } : {}),
+              };
+              ticket.messages.push(botMsg);
+              ticket.updatedAt = botMsg.createdAt;
+              emitLocal('message_created', botMsg);
+              emitLocal('ticket_updated', { ...ticket });
             };
-            ticket.messages.push(botMsg);
-            ticket.updatedAt = botMsg.createdAt;
-            emitLocal('message_created', botMsg);
-            emitLocal('ticket_updated', { ...ticket });
+
+            void runAiReply();
           }
         } else if (event === 'operator_message') {
           const ticket = TICKETS.find((t) => t.id === payload.ticketId);
