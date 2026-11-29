@@ -1,0 +1,86 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
+
+enum TicketStatus {
+  BOT
+  WAITING_OPERATOR
+  OPERATOR
+  RESOLVED
+}
+
+enum SenderRole {
+  CUSTOMER
+  BOT
+  OPERATOR
+  SYSTEM
+}
+
+model Product {
+  id          String      @id @default(cuid())
+  name        String
+  category    String
+  price       Int
+  stock       Int
+  description String
+  imageUrl    String
+  specs       String[]
+  orderItems  OrderItem[]
+}
+
+model Order {
+  id           String      @id @default(cuid())
+  number       String      @unique
+  customerId   String
+  customerName String
+  status       OrderStatus @default(PENDING)
+  total        Int
+  trackingCode String?
+  createdAt    DateTime    @default(now())
+  items        OrderItem[]
+}
+
+model OrderItem {
+  id          String  @id @default(cuid())
+  orderId     String
+  productId   String
+  productName String
+  price       Int
+  quantity    Int
+  order       Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product     Product @relation(fields: [productId], references: [id])
+}
+
+model SupportTicket {
+  id           String        @id @default(cuid())
+  customerId   String
+  customerName String
+  status       TicketStatus  @default(BOT)
+  summary      String?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  messages     ChatMessage[]
+}
+
+model ChatMessage {
+  id        String        @id @default(cuid())
+  ticketId  String
+  sender    SenderRole
+  text      String
+  metadata  Json?
+  createdAt DateTime      @default(now())
+  ticket    SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+}
